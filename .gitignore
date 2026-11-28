@@ -1,10 +1,14 @@
-# Original dataset - strictly local
-datasets/
-ridgeline_data_pack/
-*.zip
+# Original assignment data
+/datasets/
+/data/
+/gps/
+/ridgeline_data_pack*/
+**/stations.csv
+**/maintenance_log.md
 *.nmea
+*.zip
 
-# Python virtual environment
+# Virtual environments
 .venv/
 venv/
 env/
@@ -12,25 +16,22 @@ env/
 # Python cache
 __pycache__/
 *.py[cod]
-
-# Jupyter checkpoints
-.ipynb_checkpoints/
-
-# Local research outputs
-research/plots/
-research/local_outputs/
-
-# Testing and coverage
 .pytest_cache/
-.coverage
-htmlcov/
 
-# Environment variables
+# Environment variables and secrets
 .env
 .env.*
+!.env.example
 
-# IDE settings
+# Local research outputs
+/outputs/
+/artifacts/
+/research/outputs/
+/private_ai_logs/
+
+# IDE configuration
 .vscode/
+.idea/
 
 # Operating system files
 .DS_Store
