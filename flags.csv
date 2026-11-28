@@ -1,5 +1,5 @@
 station_id,channel,start_utc,end_utc,issue,action,note
-S02,pressure_hpa,2025-03-21 17:20,2025-04-11 23:50,persistent calibration shift,correct,Persistent peer residual shift 6.876 with alternating-day held-out error improvement 92%; estimated correction: subtract 6.876 hPa.
+S02,pressure_hpa,2025-03-21 17:20,2025-04-11 23:50,persistent calibration shift,correct,Peer residual shift 6.876 with alternating-day held-out error improvement 92%; estimated correction: subtract 6.876 hPa.
 S03,temp_c,2025-03-05 14:20,2025-03-05 14:20,isolated spike candidate,exclude,Local residual up to 36.70 C; threshold 5.00 C.
 S03,temp_c,2025-03-12 03:40,2025-03-12 03:40,range screen,exclude,Observed 85 to 85; screening bounds -60 to 60.
 S03,temp_c,2025-03-18 06:00,2025-03-21 14:00,flatline candidate,exclude,Constant 6.5 for 481 samples.
@@ -9,6 +9,6 @@ S04,rain_mm,2025-03-29 00:00,2025-04-02 16:30,rain blockage and release,exclude,
 S05,metadata,2025-03-01 00:00,2025-04-11 23:50,location discrepancy,exclude,GPS sentence medians agree within 0.6 m but differ from metadata by 20.45 km; withhold listed coordinates until identity is verified.
 S05,rh_pct,2025-03-07 12:00,2025-03-11 00:00,persistent humidity anomaly,exclude,Humidity stays near saturation for 505 samples and exceeds peers by median 71.0 percentage points across 210 daylight pairs.
 S06,all,2025-03-24 16:10,2025-04-11 23:50,clock reset,correct,GPS and sampling discontinuity support adding 21600 seconds to original rows from recorded 2025-03-24 10:10 onward in file order; nighttime irradiance violations change from 621 to 0.
-S07,wind_kmh,2025-03-26 17:20,2025-04-11 23:50,persistent calibration shift,correct,Persistent peer residual shift -1.250 with alternating-day held-out error improvement 72%; estimated correction: multiply by 3.490.
+S07,wind_kmh,2025-03-26 17:20,2025-04-11 23:50,persistent calibration shift,correct,Peer residual shift -1.250 with alternating-day held-out error improvement 72%; estimated correction: multiply by 3.490.
 S08,all,2025-03-16 14:00,2025-03-18 01:30,missing observations,exclude,214 expected observations are absent; leave missing rather than interpolate.
 S08,all,2025-04-05 00:00,2025-04-05 23:50,duplicate observations,correct,Identical timestamp and sensor values recur; retain the first copy only.
