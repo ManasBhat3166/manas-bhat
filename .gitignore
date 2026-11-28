@@ -36,3 +36,6 @@ __pycache__/
 # Operating system files
 .DS_Store
 Thumbs.db
+
+/research/local_outputs/
+/research/plots/
