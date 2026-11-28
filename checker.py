@@ -146,6 +146,57 @@ def validate(x,alt,fit,minimum):
     other=b.median()-a.median()
     return bool(min(scores)>=.35 and abs(other-delta)<=max(minimum*.5,abs(delta)*.25)),min(scores)
 
+def temporary_fits(x, minimum, interval):
+    """Find bounded excursions with agreeing healthy bookends."""
+    z=x.dropna()
+    if z.empty or z.index[-1]-z.index[0]<pd.Timedelta(days=9): return []
+    edge=pd.Timedelta(days=3)
+    left=z[z.index<z.index[0]+edge]; right=z[z.index>z.index[-1]-edge]
+    if min(len(left),len(right))<48: return []
+    if abs(left.median()-right.median())>minimum/2: return []
+    base=pd.concat([left,right]); level=base.median()
+    threshold=max(minimum/2,3*mad(base))
+    smooth=x.rolling('1h',center=True,min_periods=2).median()
+    fits=[]
+    for sign in (1,-1):
+        mask=(sign*(smooth-level)>threshold).fillna(False)
+        groups=mask.ne(mask.shift(fill_value=False)).cumsum()
+        for _,block in mask[mask].groupby(groups[mask]):
+            a,b=block.index[0],block.index[-1]
+            if b-a<pd.Timedelta(days=3)-pd.Timedelta(minutes=interval): continue
+            # Refine each boundary using unsmoothed observations nearby.
+            near_a=z.loc[a-pd.Timedelta(hours=1):a+pd.Timedelta(hours=1)]
+            near_b=z.loc[b-pd.Timedelta(hours=1):b+pd.Timedelta(hours=1)]
+            aa=near_a[sign*(near_a-level)>threshold]; bb=near_b[sign*(near_b-level)>threshold]
+            if aa.empty or bb.empty: continue
+            a,b=aa.index[0],bb.index[-1]
+            if a-z.index[0]<edge or z.index[-1]-b<edge: continue
+            inside=z.loc[a:b]; delta=inside.median()-level
+            if abs(delta)<max(minimum,2*mad(inside),2*mad(base)): continue
+            if (sign*(inside-level)>threshold).mean()<.8: continue
+            fits.append(dict(start_utc=a,end_utc=b,delta=delta,supported=True,temporary=True))
+    return sorted(fits,key=lambda f:f['start_utc'])
+
+
+def validate_temporary(x,alt,fit,minimum):
+    a,b=fit['start_utc'],fit['end_utc']; edge=pd.Timedelta(days=3)
+    def split(v):
+        baseline=v[((v.index>=a-edge)&(v.index<a))|((v.index>b)&(v.index<=b+edge))].dropna()
+        return baseline,v.loc[a:b].dropna()
+    base,inside=split(x); scores=[]; estimates=[]
+    for parity in (0,1):
+        l=base[base.index.day_of_year%2==parity]; r=inside[inside.index.day_of_year%2==parity]
+        ll=base[base.index.day_of_year%2!=parity]; rr=inside[inside.index.day_of_year%2!=parity]
+        if min(map(len,(l,r,ll,rr)))<24: return False,0
+        delta=r.median()-l.median(); estimates.append(delta)
+        old=(rr-ll.median()).abs().median(); new=(rr-delta-ll.median()).abs().median()
+        scores.append(1-new/max(old,1e-9))
+    l,r=split(alt)
+    if min(len(l),len(r))<48: return False,min(scores)
+    delta=fit['delta']; tolerance=max(minimum*.5,abs(delta)*.25)
+    return bool(min(scores)>=.35 and all(abs(v-delta)<=tolerance for v in [*estimates,r.median()-l.median()])),min(scores)
+
+
 def main():
     p=argparse.ArgumentParser(); p.add_argument('pack',type=Path); args=p.parse_args(); pack=args.pack
     meta=pd.read_csv(pack/'stations.csv',dtype={'station_id':str}).set_index('station_id'); flags=[]; raw={}; clean={}; loc={}; elev={}; steps={}; candidates={}; suns={}
@@ -192,9 +243,14 @@ def main():
         def windratio(subset=None): return np.log(d.wind_kmh.where(d.wind_kmh>=1)/ref('wind_kmh',subset=subset).where(lambda x:x>=3))
         for c,x,minimum in [('pressure_hpa',d.pressure_hpa-ref('pressure_hpa',pressure),2),('wind_kmh',windratio(),np.log(1.5))]:
             fit=step_fit(x,minimum,steps[s].total_seconds()/60)
-            if not fit or not fit['supported']: continue
-            alt=d.pressure_hpa-ref('pressure_hpa',pressure,peers[1:]) if c=='pressure_hpa' else windratio(peers[1:]); ok,score=validate(x,alt,fit,minimum); delta=fit['delta']; method=f'subtract {delta:.3f} hPa' if c=='pressure_hpa' else f'multiply by {np.exp(-delta):.3f}'
-            emit(s,c,fit['start_utc'],fit['end_utc'],'persistent calibration shift','correct' if ok else 'exclude',f'Persistent peer residual shift {delta:.3f} with alternating-day held-out error improvement {score:.0%}; '+(f'estimated correction: {method}.' if ok else 'correction lacks independent peer or held-out support.'))
+            fits=[fit] if fit and fit['supported'] else temporary_fits(x,minimum,steps[s].total_seconds()/60)
+            alt=d.pressure_hpa-ref('pressure_hpa',pressure,peers[1:]) if c=='pressure_hpa' else windratio(peers[1:])
+            for fit in fits:
+                temporary=fit.get('temporary',False)
+                ok,score=(validate_temporary if temporary else validate)(x,alt,fit,minimum)
+                if temporary and not ok: continue
+                delta=fit['delta']; method=f'subtract {delta:.3f} hPa' if c=='pressure_hpa' else f'multiply by {np.exp(-delta):.3f}'
+                emit(s,c,fit['start_utc'],fit['end_utc'],'temporary calibration shift' if temporary else 'persistent calibration shift','correct' if ok else 'exclude',f'Peer residual shift {delta:.3f} with alternating-day held-out error improvement {score:.0%}; '+(f'estimated correction: {method}.' if ok else 'correction lacks independent peer or held-out support.'))
         rain=ref('rain_mm'); paired=d.rain_mm.notna()&rain.notna(); rr=d.rain_mm.where(paired).resample('1D').sum(min_count=1); rp=rain.where(paired).resample('1D').sum(min_count=1); dry=(paired.resample('1D').mean()>=.75)&(rp>=1)&(rr<=.2*rp); burst=(d.rain_mm>=5)&(rain<=.2); hits=d.index[burst.fillna(False)]; used=set()
         for _,block in pd.Series(hits,index=hits).groupby(pd.Series(hits,index=hits).diff().ne(steps[s]).cumsum()):
             a,b=block.iloc[0],block.iloc[-1]; day=a.normalize()-pd.Timedelta(days=1); days=[]
