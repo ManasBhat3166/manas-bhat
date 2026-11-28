@@ -5,3 +5,4 @@ matplotlib
 pvlib
 pynmea2
 pytest
+reportlab==4.4.9
